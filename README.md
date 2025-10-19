@@ -1,8 +1,8 @@
-# video-gen
+# videoslop-cli
 
-CLI to generate, list, download, delete, and cancel AI videos via OpenAI.
+CLI tools to generate AI slop videos using various models. Currently only supports OpenAI's Sora 2 models.
 
-## Setup with uv
+## Setup with [uv](https://github.com/astral-sh/uv)
 
 ```bash
 uv venv
@@ -21,6 +21,8 @@ OPENAI_API_KEY=...
 OPENAI_ORG_ID=...
 OPENAI_PROJECT_ID=...
 ```
+
+Run using `sora`:
 
 ```bash
 # Show general help

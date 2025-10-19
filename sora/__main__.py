@@ -139,6 +139,7 @@ def handle_gen(args, client: OpenAI, console: Console) -> None:
         task = progress.add_task("Generating video...", total=100)
 
         # Poll task for status once per second until complete, 10m timeout
+        timed_out = True
         for _ in range(10 * 60):
             resp = client.videos.retrieve(video_id)
 
@@ -148,6 +149,7 @@ def handle_gen(args, client: OpenAI, console: Console) -> None:
 
             if resp.status == 'completed':
                 progress.update(task, completed=100, description="Video completed!")
+                timed_out = False
                 break
             elif resp.status == 'failed':
                 progress.update(task, description=f"Failed: {resp.error}")
@@ -156,16 +158,17 @@ def handle_gen(args, client: OpenAI, console: Console) -> None:
                 sys.exit(1)
             time.sleep(1)
 
+        if timed_out:
+            progress.update(task, description="Timed out after 10 minutes")
+            console.print()
+            console.print("[bold red]✗ Video generation timed out after 10 minutes. Try checking the status manually with 'sora list'.[/bold red]")
+            sys.exit(1)
+        
+
     console.print()
 
-    # Download video with spinner
-    video_file = f"{video_id}.mp4"
-    with console.status(f"[bold green]Downloading video to {video_file}...", spinner="dots"):
-        resp = client.videos.download_content(video_id)
-        resp.write_to_file(video_file)
-
-    console.print(f"[bold green]✓ Video downloaded successfully:[/bold green] [blue]{video_file}[/blue]")
-
+    # Download video
+    do_download(client, console, video_id, 'video', '.')
 
 def handle_list(args, client: OpenAI, console: Console) -> None:
     try:
@@ -209,20 +212,8 @@ def handle_download(args, client: OpenAI, console: Console) -> None:
 
     errors = 0
     for vid in args.ids:
-        if args.variant == 'video':
-            filename = f"video_{vid}.mp4"
-        elif args.variant == 'thumbnail':
-            filename = f"thumbnail_{vid}.jpg"
-        else:
-            filename = f"spritesheet_{vid}.png"
-
-        filepath = os.path.join(args.output_dir, filename)
-
         try:
-            with console.status(f"[bold green]Downloading {vid} -> {filepath}...", spinner="dots"):
-                resp = client.videos.download_content(vid, variant=args.variant)
-                resp.write_to_file(filepath)
-            console.print(f"[bold green]✓ Downloaded:[/bold green] [blue]{filepath}[/blue]")
+            do_download(client, console, vid, args.variant, args.output_dir)
         except Exception as e:
             errors += 1
             console.print(f"[bold red]✗ Failed to download {vid}:[/bold red] {e}")
@@ -287,7 +278,23 @@ def handle_cancel(args, client: OpenAI, console: Console) -> None:
     if errors:
         sys.exit(1)
 
-if __name__ == "__main__":
+def do_download(client: OpenAI, console: Console, vid: str, variant: str, output_dir: str) -> None:
+    if variant == 'video':
+        filename = f"{vid}.mp4"
+    elif variant == 'thumbnail':
+        filename = f"thumbnail_{vid}.jpg"
+    else:
+        filename = f"spritesheet_{vid}.png"
+
+    base_dir = output_dir or '.'
+    filepath = os.path.join(base_dir, filename)
+
+    with console.status(f"[bold green]Downloading {vid} -> {filepath}...", spinner="dots"):
+        resp = client.videos.download_content(vid, variant=variant)
+        resp.write_to_file(filepath)
+    console.print(f"[bold green]✓ Downloaded:[/bold green] [blue]{filepath}[/blue]")
+
+def cli() -> None:
     load_dotenv()
     client = create_client()
     args = parse_args()
@@ -303,4 +310,8 @@ if __name__ == "__main__":
         handle_delete(args, client, console)
     elif args.command == 'cancel':
         handle_cancel(args, client, console)
+
+
+if __name__ == "__main__":
+    cli()
 
